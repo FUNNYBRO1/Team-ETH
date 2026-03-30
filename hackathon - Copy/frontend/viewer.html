@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETH BUILDER — 3D Preview</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet"/>
+  <style>
+    :root {
+      --bg:      #0d0d0d;
+      --gold:    #c8a97e;
+      --surface: #161616;
+      --border:  #2a2a2a;
+      --text:    #f0ece6;
+      --muted:   #7a7267;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'DM Sans', sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 56px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .topbar-logo {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 20px;
+      letter-spacing: 0.05em;
+    }
+    .topbar-logo span { color: var(--gold); }
+    .topbar-file {
+      font-size: 13px;
+      color: var(--muted);
+      max-width: 300px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .topbar-badge {
+      font-size: 11px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gold);
+      background: rgba(200,169,126,0.1);
+      border: 1px solid rgba(200,169,126,0.25);
+      padding: 4px 12px;
+      border-radius: 100px;
+    }
+    #canvas-container {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    #three-canvas {
+      display: block;
+      width: 100% !important;
+      height: 100% !important;
+    }
+    .controls-hint {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 20px;
+      background: rgba(13,13,13,0.8);
+      border: 1px solid var(--border);
+      border-radius: 100px;
+      padding: 8px 20px;
+      font-size: 12px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .hint-item { display: flex; align-items: center; gap: 6px; }
+    .hint-key {
+      background: var(--border);
+      padding: 2px 6px;
+      border-radius: 4px;
+      color: var(--text);
+      font-size: 11px;
+    }
+    .bottombar {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 0 24px;
+      height: 64px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 12px 28px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.25s ease;
+      border: none;
+      font-family: 'DM Sans', sans-serif;
+    }
+    .btn-back {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .btn-back:hover { border-color: var(--gold); color: var(--gold); }
+    .btn-download {
+      background: var(--gold);
+      color: #0d0d0d;
+    }
+    .btn-download:hover {
+      background: #d4b88a;
+      box-shadow: 0 0 32px rgba(200,169,126,0.3);
+      transform: translateY(-1px);
+    }
+    .watermark {
+      position: absolute;
+      top: 20px;
+      right: 20px;
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: rgba(200,169,126,0.3);
+      pointer-events: none;
+      user-select: none;
+    }
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      z-index: 5;
+    }
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--border);
+      border-top-color: var(--gold);
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loading-text { font-size: 14px; color: var(--muted); }
+    .error-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--bg);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      z-index: 5;
+    }
+    .error-icon { font-size: 40px; }
+    .error-text {
+      font-size: 15px;
+      color: var(--muted);
+      text-align: center;
+      max-width: 400px;
+      line-height: 1.6;
+    }
+  </style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="topbar-logo">ETH<span>BUILDER</span></div>
+  <div class="topbar-file" id="file-label">Loading model...</div>
+  <div class="topbar-badge">Preview Mode</div>
+</div>
+
+<div id="canvas-container">
+  <div class="loading-overlay" id="loading">
+    <div class="spinner"></div>
+    <div class="loading-text" id="loading-text">Loading 3D model...</div>
+  </div>
+  <div class="error-overlay" id="error-overlay">
+    <div class="error-icon">⚠️</div>
+    <div class="error-text" id="error-text">Failed to load model.</div>
+  </div>
+  <canvas id="three-canvas"></canvas>
+  <div class="watermark">Preview Only — ETH BUILDER</div>
+  <div class="controls-hint">
+    <div class="hint-item"><span class="hint-key">drag</span> Rotate</div>
+    <div class="hint-item"><span class="hint-key">scroll</span> Zoom</div>
+    <div class="hint-item"><span class="hint-key">right-drag</span> Pan</div>
+  </div>
+</div>
+
+<div class="bottombar">
+  <button class="btn btn-back" onclick="window.close()">Back</button>
+  <button class="btn btn-download" onclick="requestDownload()">
+    Download 3D Model - Rs.499
+  </button>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/loaders/OBJLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/examples/js/controls/OrbitControls.js"></script>
+
+<script>
+var params      = new URLSearchParams(window.location.search);
+var objFileName = params.get("obj")    || "";
+var origName    = params.get("name")   || "blueprint";
+var userId      = params.get("userId") || "";
+var apiBase     = params.get("api")    || "http://127.0.0.1:3001";
+
+document.getElementById("file-label").textContent = origName;
+
+var canvas    = document.getElementById("three-canvas");
+var container = document.getElementById("canvas-container");
+
+var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true });
+renderer.setPixelRatio(window.devicePixelRatio);
+renderer.setClearColor(0x0d0d0d, 1);
+renderer.shadowMap.enabled = true;
+
+var scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0d0d0d);
+
+var grid = new THREE.GridHelper(10, 20, 0x2a2a2a, 0x1e1e1e);
+scene.add(grid);
+
+var camera = new THREE.PerspectiveCamera(45, 1, 0.1, 1000);
+camera.position.set(2, 2, 4);
+
+var controls = new THREE.OrbitControls(camera, canvas);
+controls.enableDamping   = true;
+controls.dampingFactor   = 0.08;
+controls.minDistance     = 0.5;
+controls.maxDistance     = 20;
+controls.autoRotate      = true;
+controls.autoRotateSpeed = 0.6;
+
+controls.addEventListener("start", function() {
+  controls.autoRotate = false;
+});
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+
+var keyLight = new THREE.DirectionalLight(0xc8a97e, 1.2);
+keyLight.position.set(5, 8, 5);
+keyLight.castShadow = true;
+scene.add(keyLight);
+
+var fillLight = new THREE.DirectionalLight(0x8899cc, 0.5);
+fillLight.position.set(-5, 3, -5);
+scene.add(fillLight);
+
+function resize() {
+  var w = container.clientWidth;
+  var h = container.clientHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  controls.update();
+  renderer.render(scene, camera);
+}
+
+function hideLoading() {
+  document.getElementById("loading").style.display = "none";
+}
+
+function setLoadingText(txt) {
+  document.getElementById("loading-text").textContent = txt;
+}
+
+function showError(msg) {
+  document.getElementById("loading").style.display       = "none";
+  document.getElementById("error-overlay").style.display = "flex";
+  document.getElementById("error-text").textContent      = msg;
+}
+
+function loadModel() {
+  if (!objFileName) {
+    showError("No model file specified.");
+    return;
+  }
+
+  setLoadingText("Fetching 3D model...");
+
+  var modelUrl = apiBase + "/preview-model/" + objFileName;
+  var loader   = new THREE.OBJLoader();
+
+  loader.load(
+    modelUrl,
+    function(object) {
+      object.traverse(function(child) {
+        if (child instanceof THREE.Mesh) {
+          child.material = new THREE.MeshPhongMaterial({
+            color:       0xc8a97e,
+            emissive:    0x3d2e18,
+            specular:    0xffffff,
+            shininess:   40,
+            transparent: true,
+            opacity:     0.9,
+            side:        THREE.DoubleSide
+          });
+          child.castShadow    = true;
+          child.receiveShadow = true;
+        }
+      });
+
+      var box    = new THREE.Box3().setFromObject(object);
+      var center = box.getCenter(new THREE.Vector3());
+      var size   = box.getSize(new THREE.Vector3());
+      object.position.sub(center);
+
+      var maxDim = Math.max(size.x, size.y, size.z);
+      if (maxDim > 0) {
+        object.scale.setScalar(3 / maxDim);
+      }
+
+      scene.add(object);
+      hideLoading();
+      console.log("[Viewer] Model loaded successfully");
+    },
+    function(xhr) {
+      if (xhr.total > 0) {
+        var pct = Math.round((xhr.loaded / xhr.total) * 100);
+        setLoadingText("Loading model... " + pct + "%");
+      }
+    },
+    function(err) {
+      console.error("[Viewer] Load error:", err);
+      showError("Could not load 3D model. Make sure Node.js server is running on port 3001.");
+    }
+  );
+}
+
+function requestDownload() {
+  if (window.opener) {
+    window.opener.postMessage({
+      type:        "REQUEST_DOWNLOAD",
+      objFileName: objFileName,
+      origName:    origName,
+      userId:      userId
+    }, "*");
+    window.close();
+  } else {
+    alert("Please go back to the main page and click Download 3D there.");
+  }
+}
+
+window.addEventListener("resize", resize);
+resize();
+animate();
+loadModel();
+</script>
+
+</body>
+</html>
